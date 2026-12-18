@@ -2,6 +2,16 @@
 
 All notable changes to `nope.db` are documented in this file.
 
+## [1.2.1] - 2026-12-18
+
+### Added
+
+- `SECURITY.md` with GitHub Private Security Advisories reporting (included in the published npm tarball).
+
+### Changed
+
+- Cleaned up `README.md` footer, normalized `repository.url` in `package.json`, and added `CONTRIBUTING.md`, GitHub issue templates, and npm Trusted Publishing (`release.yml`) with Sigstore provenance.
+
 ## [1.2.0] - 2026-12-18
 
 ### Added

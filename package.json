@@ -1,9 +1,9 @@
 {
   "name": "nope.db",
   "author": "nopeion",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "license": "MIT",
-  "description": "A modern, simple, and async JSON database for Node.js with zero dependencies and a data-safe queue.",
+  "description": "Simple async JSON database for Node.js with zero dependencies and atomic writes.",
   "type": "module",
   "main": "./dist/cjs/index.js",
   "module": "./dist/mjs/index.js",

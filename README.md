@@ -12,7 +12,7 @@
 [![Node.js](https://img.shields.io/node/v/nope.db?style=flat-square)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](https://github.com/nopeion/nope.db/blob/main/LICENSE)
 
-> A modern, simple, and asynchronous JSON database for Node.js. Zero dependencies, dual-module (ESM/CJS) support, TypeScript generics, and a same-process queueing system with atomic file replacement to reduce data corruption risk.
+> Simple async JSON database for Node.js with zero dependencies, ESM and CJS builds, TypeScript generics, and atomic queued writes.
 
 ## Features
 
