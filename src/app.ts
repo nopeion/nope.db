@@ -1,6 +1,6 @@
 import * as pathUtils from 'node:path';
 import { DatabaseError } from './error.js';
-import { type ClearOptions, StorageManager } from './utils.js';
+import { type ClearOptions, StorageManager, type UpdateCallback } from './utils.js';
 
 export interface NopeDbSettings {
     path?: string;
@@ -33,15 +33,15 @@ export class NopeDB {
 
         if (typeof path !== 'string') throw new DatabaseError("The 'path' setting must be a string.");
         if (!path.endsWith('.json')) throw new DatabaseError("The database 'path' must end with '.json'.");
-        if (typeof spaces !== 'number' || spaces < 0)
-            throw new DatabaseError("The 'spaces' setting must be a positive number.");
+        if (typeof spaces !== 'number' || !Number.isInteger(spaces) || spaces < 0)
+            throw new DatabaseError("The 'spaces' setting must be a non-negative integer.");
         if (typeof separator !== 'string') throw new DatabaseError("The 'separator' setting must be a string.");
         if (separator.length !== 1) throw new DatabaseError("Invalid 'separator'. Must be a single character.");
 
         this.settings = {
-            path: path,
-            spaces: spaces,
-            separator: separator,
+            path,
+            spaces,
+            separator,
             file: pathUtils.resolve(path),
         };
 
@@ -62,10 +62,10 @@ export class NopeDB {
 
     /**
      * Returns all data in the database.
-     * @returns {Promise<object>} All data.
+     * @returns {Promise<T>} All data.
      */
-    public all(): Promise<object> {
-        return this.storage.all();
+    public all<T extends Record<string, any> = Record<string, any>>(): Promise<T> {
+        return this.storage.all<T>();
     }
 
     /**
@@ -88,10 +88,26 @@ export class NopeDB {
 
     /**
      * Gets an element from the database.
-     * @returns {Promise<any>} The requested data.
+     * @returns {Promise<T | null>} The requested data, or null if not found.
      */
-    public get(id: string): Promise<any> {
-        return this.storage.get(id);
+    public get<T = any>(id: string): Promise<T | null> {
+        return this.storage.get<T>(id);
+    }
+
+    /**
+     * Returns the existing value at ID if present, otherwise stores and returns defaultValue atomically.
+     * @returns {Promise<T>} The existing or newly stored value.
+     */
+    public ensure<T = any>(id: string, defaultValue: T): Promise<T> {
+        return this.storage.ensure<T>(id, defaultValue);
+    }
+
+    /**
+     * Atomically reads, transforms, and saves the value at ID inside the write queue.
+     * @returns {Promise<T>} The updated value.
+     */
+    public update<T = any>(id: string, updater: UpdateCallback<T>): Promise<T> {
+        return this.storage.update<T>(id, updater);
     }
 
     /**
@@ -104,26 +120,26 @@ export class NopeDB {
 
     /**
      * Pushes one or more elements into an array in the database.
-     * @returns {Promise<any[]>} The updated array.
+     * @returns {Promise<T[]>} The updated array.
      */
-    public push(id: string, ...values: any[]): Promise<any[]> {
-        return this.storage.push(id, ...values);
+    public push<T = any>(id: string, ...values: T[]): Promise<T[]> {
+        return this.storage.push<T>(id, ...values);
     }
 
     /**
      * Prepends one or more elements to an array in the database.
-     * @returns {Promise<any[]>} The updated array.
+     * @returns {Promise<T[]>} The updated array.
      */
-    public unshift(id: string, ...values: any[]): Promise<any[]> {
-        return this.storage.unshift(id, ...values);
+    public unshift<T = any>(id: string, ...values: T[]): Promise<T[]> {
+        return this.storage.unshift<T>(id, ...values);
     }
 
     /**
      * Removes all occurrences of a value from an array in the database.
-     * @returns {Promise<any[]>} The updated array.
+     * @returns {Promise<T[]>} The updated array.
      */
-    public pull(id: string, value: any): Promise<any[]> {
-        return this.storage.pull(id, value);
+    public pull<T = any>(id: string, value: T): Promise<T[]> {
+        return this.storage.pull<T>(id, value);
     }
 
     /**
@@ -138,10 +154,28 @@ export class NopeDB {
     /**
      * Returns the values of the database, or of the object stored at a given ID.
      * @param {string} [id] Optional ID to read values from.
-     * @returns {Promise<any[]>} The values.
+     * @returns {Promise<T[]>} The values.
      */
-    public values(id?: string): Promise<any[]> {
-        return this.storage.values(id);
+    public values<T = any>(id?: string): Promise<T[]> {
+        return this.storage.values<T>(id);
+    }
+
+    /**
+     * Returns the key-value entries of the database, or of the object stored at a given ID.
+     * @param {string} [id] Optional ID to read entries from.
+     * @returns {Promise<Array<[string, T]>>} The entries.
+     */
+    public entries<T = any>(id?: string): Promise<Array<[string, T]>> {
+        return this.storage.entries<T>(id);
+    }
+
+    /**
+     * Returns the number of keys in the database/object, or the length of an array at a given ID.
+     * @param {string} [id] Optional ID to count items from.
+     * @returns {Promise<number>} The count.
+     */
+    public count(id?: string): Promise<number> {
+        return this.storage.count(id);
     }
 
     /**
@@ -155,10 +189,10 @@ export class NopeDB {
 
     /**
      * Sets or updates an element in the database.
-     * @returns {Promise<any>} The value that was set.
+     * @returns {Promise<T>} The value that was set.
      */
-    public set(id: string, value: any): Promise<any> {
-        return this.storage.set(id, value);
+    public set<T = any>(id: string, value: T): Promise<T> {
+        return this.storage.set<T>(id, value);
     }
 
     /**
@@ -191,10 +225,10 @@ export class NopeDB {
 
     /**
      * Gets an element from the database (alias for get).
-     * @returns {Promise<any>} The requested data.
+     * @returns {Promise<T | null>} The requested data.
      */
-    public fetch(id: string): Promise<any> {
-        return this.get(id);
+    public fetch<T = any>(id: string): Promise<T | null> {
+        return this.get<T>(id);
     }
 
     /**

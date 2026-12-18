@@ -1,7 +1,7 @@
 {
   "name": "nope.db",
   "author": "nopeion",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "license": "MIT",
   "description": "A modern, simple, and async JSON database for Node.js with zero dependencies and a data-safe queue.",
   "type": "module",
@@ -10,13 +10,21 @@
   "types": "./dist/mjs/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/mjs/index.js",
-      "require": "./dist/cjs/index.js",
-      "types": "./dist/mjs/index.d.ts"
+      "import": {
+        "types": "./dist/mjs/index.d.ts",
+        "default": "./dist/mjs/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=18.0.0"
@@ -24,23 +32,28 @@
   "sideEffects": false,
   "scripts": {
     "prepack": "npm run build",
-    "build": "npm run build:mjs && npm run build:cjs",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "build": "npm run clean && npm run build:mjs && npm run build:cjs",
     "build:mjs": "tsc -p tsconfig.json",
-    "build:cjs": "tsc -p tsconfig.cjs.json && node -e \"require('fs').writeFileSync('dist/cjs/package.json', JSON.stringify({ type: 'commonjs' }))\"",
-    "test": "npm run build && node --loader ts-node/esm --test test/test.ts",
+    "build:cjs": "tsc -p tsconfig.cjs.json && node -e \"require('node:fs').writeFileSync('dist/cjs/package.json', JSON.stringify({ type: 'commonjs' }))\"",
+    "test": "npm run build && node --test test/test.ts",
     "lint": "biome check src test",
-    "lint:fix": "biome check --write src test"
+    "lint:fix": "biome check --write src test",
+    "prepublishOnly": "npm run lint && npm test"
   },
   "devDependencies": {
-    "@biomejs/biome": "^1.9.4",
-    "@types/node": "^20.0.0",
-    "ts-node": "^10.9.2",
-    "typescript": "^5.0.0"
+    "@biomejs/biome": "^2.6.11",
+    "@types/node": "^24.19.5",
+    "typescript": "^6.0.3"
   },
   "repository": {
     "type": "git",
     "url": "https://github.com/nopeion/nope.db"
   },
+  "bugs": {
+    "url": "https://github.com/nopeion/nope.db/issues"
+  },
+  "homepage": "https://github.com/nopeion/nope.db#readme",
   "keywords": [
     "fs",
     "file system",

@@ -1,28 +1,31 @@
-<img src="https://i.ibb.co/C1vZ1j9/nope-db.png" alt="nope.db" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./.github/logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="./.github/logo-light.svg" />
+  <img src="./.github/logo-light.svg" alt="nope.db" height="54" />
+</picture>
 
-[![nope.db](https://img.shields.io/badge/nope-db-red.svg)](https://www.npmjs.org/package/nope.db)
-[![npm version](https://img.shields.io/npm/v/nope.db.svg?style=flat-square)](https://www.npmjs.org/package/nope.db)
-[![npm downloads](https://img.shields.io/npm/dm/nope.db.svg?style=flat-square)](http://npm-stat.com/charts.html?package=nope.db)
-[![install size](https://packagephobia.now.sh/badge?p=nope.db)](https://packagephobia.now.sh/result?p=nope.db)
-[![GitHub License](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/nopeion/nope.db/blob/main/LICENSE)
+[![npm version](https://img.shields.io/npm/v/nope.db?style=flat-square&color=ef4444)](https://www.npmjs.com/package/nope.db)
+[![npm downloads](https://img.shields.io/npm/dm/nope.db?style=flat-square&color=10b981)](https://www.npmjs.com/package/nope.db)
+[![unpacked size](https://img.shields.io/npm/unpacked-size/nope.db?style=flat-square&color=0ea5e9)](https://www.npmjs.com/package/nope.db)
+[![dependencies](https://img.shields.io/badge/dependencies-0-brightgreen?style=flat-square)](https://www.npmjs.com/package/nope.db?activeTab=dependencies)
+[![CI](https://img.shields.io/github/actions/workflow/status/nopeion/nope.db/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/nopeion/nope.db/actions/workflows/ci.yml)
+[![Node.js](https://img.shields.io/node/v/nope.db?style=flat-square)](https://nodejs.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow?style=flat-square)](https://github.com/nopeion/nope.db/blob/main/LICENSE)
 
-> A modern, simple, and asynchronous JSON database for Node.js. Zero dependencies, dual-module (ESM/CJS) support, and a same-process queueing system with atomic file replacement to reduce data corruption risk.
+> A modern, simple, and asynchronous JSON database for Node.js. Zero dependencies, dual-module (ESM/CJS) support, TypeScript generics, and a same-process queueing system with atomic file replacement to reduce data corruption risk.
 
-<hr>
-
-# Features
+## Features
 
 - **Asynchronous:** All methods are Promise-based (`async/await`).
-- **Data Safe for same-process use:** Uses a file-level write queue and atomic file replacement to protect concurrent writes from one or more `NopeDB` instances in the same Node.js process.
-- **Dual Module:** Supports both ES Modules (`import`) and CommonJS (`require`).
-- **Zero Dependencies:** Lightweight and clean.
-- **Nested Data:** Access and manage nested objects with ease using a separator (e.g., `user.settings.theme`).
+- **Data safe for same-process use:** Uses a file-level write queue and atomic file replacement to protect concurrent writes from one or more `NopeDB` instances in the same Node.js process.
+- **Hardened JSON handling:** Blocks prototype pollution segments (`__proto__`, `constructor`, `prototype`) in paths and JSON files, validates database roots, and creates missing parent directories automatically.
+- **Dual Module & Typed:** Ships both ES Modules (`import`) and CommonJS (`require`) with TypeScript declarations and generic return types.
+- **Zero Dependencies:** Lightweight and self-contained.
+- **Nested Data:** Access and update nested objects cleanly with a configurable separator (e.g., `user.settings.theme`).
 
-<hr>
+## Data Safety and Limits
 
-# Data Safety and Limits
-
-nope.db is designed for small to medium JSON datasets and single-process Node.js apps.
+`nope.db` is designed for small to medium JSON datasets and single-process Node.js apps.
 
 - Operations targeting the same file are serialized inside the current Node.js process.
 - Writes use temporary files and atomic replacement to reduce the chance of partial JSON files.
@@ -31,51 +34,40 @@ nope.db is designed for small to medium JSON datasets and single-process Node.js
 
 For large datasets, multi-process workloads, or heavy write traffic, use a server database or an embedded database built for that workload.
 
-<hr>
+## Installation
 
-# Installation
-
-```console
-$ npm install nope.db
+```bash
+npm install nope.db
 ```
 
-# Getting Started
+## Getting Started
 
 All database operations are asynchronous and return a `Promise`.
 
-### ES Modules (`import`)
+### ES Modules / TypeScript (`import`)
 
-```javascript
+```ts
 import { NopeDB } from 'nope.db';
 
 // All settings are optional
 const db = new NopeDB({
-  path: './mydb.json', // defaults to './db.json'
-  spaces: 2,          // defaults to 2 (for JSON formatting)
-  separator: '.'      // defaults to '.'
+  path: './data/mydb.json', // defaults to './db.json' (parent dirs created automatically)
+  spaces: 2,                // defaults to 2 (for JSON formatting)
+  separator: '.',           // defaults to '.'
 });
 
 async function main() {
-  try {
-    await db.set('user.1', { name: 'nopeion', role: 'admin' });
-    
-    // This will be stored in 'mydb.json' as:
-    // { 
-    //   "user": { 
-    //     "1": { "name": "nopeion", "role": "admin" } 
-    //   } 
-    // }
+  await db.set('user.1', { name: 'nopeion', role: 'admin' });
 
-    const user = await db.get('user.1');
-    console.log(user); // { name: 'nopeion', role: 'admin' }
+  const name = await db.get<string>('user.1.name');
+  console.log(name); // 'nopeion'
 
-    // Access nested properties using the separator
-    const role = await db.get('user.1.role');
-    console.log(role); // 'admin'
-    
-  } catch (error) {
-    console.error("Database operation failed:", error);
-  }
+  // Set default only if key does not exist yet
+  await db.ensure('user.1.theme', 'dark');
+
+  // Atomic read-modify-write inside the queue
+  const visits = await db.update<number>('stats.visits', (current) => (current ?? 0) + 1);
+  console.log(visits); // 1
 }
 
 main();
@@ -83,26 +75,20 @@ main();
 
 ### CommonJS (`require`)
 
-```javascript
+```js
 const { NopeDB } = require('nope.db');
 
 const db = new NopeDB(); // Using all default settings
 
 (async () => {
-  try {
-    await db.set('counter', 10);
-    await db.add('counter', 5);
-    const count = await db.get('counter');
-    console.log(count); // 15
-  } catch (error) {
-    console.error("Database operation failed:", error);
-  }
+  await db.set('counter', 10);
+  await db.add('counter', 5);
+  const count = await db.get('counter');
+  console.log(count); // 15
 })();
 ```
 
-<hr>
-
-# API Reference
+## API Reference
 
 All methods are asynchronous and return a `Promise`.
 
@@ -110,153 +96,74 @@ All methods are asynchronous and return a `Promise`.
 
 Creates a new database instance.
 
-- **`settings`** (optional): An object with the following properties:
-  - **`path`** (string): Path to the database file.
-    - *Default:* `'./db.json'`
-  - **`spaces`** (number): Number of spaces for JSON formatting.
-    - *Default:* `2`
-  - **`separator`** (string): Character to use for nested object access.
-    - *Default:* `'.'`
+- **`settings`** (optional):
+  - **`path`** (`string`): Path to the `.json` database file. Default: `'./db.json'`.
+  - **`spaces`** (`number`): Non-negative integer indentation for JSON formatting. Default: `2`.
+  - **`separator`** (`string`): Single character for nested object paths. Default: `'.'`.
 
----
+### Core Methods
 
-### `set(id, value)`
-Sets or updates an element in the database.
-- **Returns:** `Promise<any>` - The value that was set.
+| Method | Description | Returns |
+| --- | --- | --- |
+| `set<T>(id, value)` | Sets or updates a key. | `Promise<T>` |
+| `get<T>(id)` | Reads a key, or `null` if not found. | `Promise<T \| null>` |
+| `ensure<T>(id, defaultValue)` | Returns existing value if present (including stored `null`), otherwise stores and returns `defaultValue`. | `Promise<T>` |
+| `update<T>(id, updater)` | Atomically reads, transforms `(current, exists) => next`, and saves inside the queue. | `Promise<T>` |
+| `has(id)` | Checks whether a key exists (distinguishes stored `null` from missing keys). | `Promise<boolean>` |
+| `delete(id)` | Deletes a key. | `Promise<boolean>` |
+| `all<T>()` | Returns the entire root JSON object. | `Promise<T>` |
+| `clear({ confirm: true })` | Clears all data (requires `{ confirm: true }`). | `Promise<true>` |
 
----
+### Numeric Methods
 
-### `get(id)`
-Gets an element from the database.
-- **Returns:** `Promise<any>` - The requested data, or `null` if not found.
-- `null` can be stored as a valid value; use `has(id)` to distinguish stored `null` from a missing key.
+- **`add(id, value)`**: Adds a finite number to a key (creates it starting at `0` if missing). Returns `Promise<number>`.
+- **`subtract(id, value)`**: Subtracts a finite number from a key. Returns `Promise<number>`.
 
----
+### Array Methods
 
-### `add(id, value)`
-Adds a number to an element. If the element doesn't exist, it will be created.
-- **Returns:** `Promise<number>` - The total result.
-- *Throws:* `DatabaseError` if the existing data or the value is not a number.
+- **`push<T>(id, ...values)`**: Appends one or more items to an array (creates it if missing). Returns `Promise<T[]>`.
+- **`unshift<T>(id, ...values)`**: Prepends one or more items to an array. Returns `Promise<T[]>`.
+- **`pull<T>(id, value)`**: Removes all matching occurrences (`!==`) from an array. Returns `Promise<T[]>`.
 
----
+### Inspection Methods
 
-### `subtract(id, value)`
-Subtracts a number from an element.
-- **Returns:** `Promise<number>` - The remaining result.
-- *Throws:* `DatabaseError` if the existing data or the value is not a number.
+- **`keys(id?)`**: Returns keys of the root database or nested object at `id`. Returns `Promise<string[]>`.
+- **`values<T>(id?)`**: Returns values of the root database or nested object at `id`. Returns `Promise<T[]>`.
+- **`entries<T>(id?)`**: Returns `[key, value]` pairs of the root database or nested object at `id`. Returns `Promise<Array<[string, T]>>`.
+- **`count(id?)`**: Returns key count of the root/nested object, or length if the target is an array (`0` if missing). Returns `Promise<number>`.
+- **`randomKey(id?)`**: Returns a random key from the root or nested object, or `null` if empty. Returns `Promise<string | null>`.
 
----
+### Backup & Restore
 
-### `has(id)`
-Checks if data exists in the database.
-- **Returns:** `Promise<boolean>` - `true` or `false`.
+- **`backup(filePath)`**: Writes a snapshot of the database to a `.json` file (creating parent directories if needed). Returns `Promise<true>`.
+- **`loadBackup(filePath)`**: Validates and loads a `.json` object backup into the database. Returns `Promise<true>`.
 
----
+### Aliases
 
-### `push(id, ...values)`
-Pushes one or more elements into an array. If the array doesn't exist, it will be created.
-- **Returns:** `Promise<any[]>` - The updated array.
-- *Throws:* `DatabaseError` if the existing data is not an array.
-
----
-
-### `unshift(id, ...values)`
-Prepends one or more elements to an array. If the array doesn't exist, it will be created.
-- **Returns:** `Promise<any[]>` - The updated array.
-- *Throws:* `DatabaseError` if the existing data is not an array.
-
----
-
-### `pull(id, value)`
-Removes all occurrences of a value from an array.
-- **Returns:** `Promise<any[]>` - The updated array, or `[]` if the ID doesn't exist.
-- *Throws:* `DatabaseError` if the existing data is not an array.
-
----
-
-### `keys(id?)`
-Returns the keys of the database, or of the object stored at `id`.
-- **`id`** (string, optional): Read keys from this ID instead of the root.
-- **Returns:** `Promise<string[]>` - The keys, or `[]` if not an object.
-
----
-
-### `values(id?)`
-Returns the values of the database, or of the object stored at `id`.
-- **`id`** (string, optional): Read values from this ID instead of the root.
-- **Returns:** `Promise<any[]>` - The values, or `[]` if not an object.
-
----
-
-### `randomKey(id?)`
-Returns a random key of the database, or of the object stored at `id`.
-- **`id`** (string, optional): Pick a key from this ID instead of the root.
-- **Returns:** `Promise<string | null>` - A random key, or `null` if empty or not an object.
-
----
-
-### `delete(id)`
-Deletes an element from the database.
-- **Returns:** `Promise<boolean>` - `true` if deletion was successful, `false` if not found.
-
----
-
-### `all()`
-Returns all data in the database.
-- **Returns:** `Promise<object>` - The complete database object.
-
----
-
-### `clear(options)`
-Clears all data in the database.
-- **`options`** (object): Must be `{ confirm: true }` to prevent accidental deletion.
-- **Returns:** `Promise<true>`
-- *Throws:* `DatabaseError` if confirmation is not provided.
-
----
-
-### `backup(filePath)`
-Creates a backup of the current database to a new file.
-- **`filePath`** (string): The full path for the backup file (e.g., `'./my-backup.json'`).
-- **Returns:** `Promise<true>`
-
----
-
-### `loadBackup(filePath)`
-Loads data from a backup file, overwriting the current database.
-- **`filePath`** (string): The full path of the backup file to load.
-- **Returns:** `Promise<true>`
-
----
-
-## Aliases
-
-- **`fetch(id)`**: Alias for `get(id)`.
+- **`fetch<T>(id)`**: Alias for `get<T>(id)`.
 - **`remove(id)`**: Alias for `delete(id)`.
 - **`reset(options)`**: Alias for `clear(options)`.
 
----
-
 ## Errors
 
-All failed operations throw a `DatabaseError`:
+All failed operations throw or reject with `DatabaseError`:
 
-```javascript
+```ts
 import { NopeDB, DatabaseError } from 'nope.db';
+
+const db = new NopeDB();
 
 try {
   await db.set('user', 10);
-  await db.add('user', 5); // throws: existing data is not a number
+  await db.add('user', 5);
 } catch (error) {
   if (error instanceof DatabaseError) {
-    console.log(error.message);
+    console.error(error.message);
   }
 }
 ```
 
-<hr>
-
-# Author
+## Author
 
 **nopeion**
 

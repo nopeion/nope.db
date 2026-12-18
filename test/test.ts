@@ -5,17 +5,25 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 interface NopeDbModule {
-    NopeDB: new (settings?: { path?: string; separator?: string; spaces?: number }) => {
-        set(id: string, value: unknown): Promise<unknown>;
-        get(id: string): Promise<unknown>;
+    NopeDB: new (settings?: {
+        path?: string;
+        separator?: string;
+        spaces?: number;
+    }) => {
+        set<T = unknown>(id: string, value: T): Promise<T>;
+        get<T = unknown>(id: string): Promise<T | null>;
+        ensure<T = unknown>(id: string, defaultValue: T): Promise<T>;
+        update<T = unknown>(id: string, updater: (current: T | null, exists: boolean) => T | Promise<T>): Promise<T>;
         add(id: string, value: number): Promise<number>;
         subtract(id: string, value: number): Promise<number>;
         has(id: string): Promise<boolean>;
-        push(id: string, ...values: unknown[]): Promise<unknown[]>;
-        unshift(id: string, ...values: unknown[]): Promise<unknown[]>;
-        pull(id: string, value: unknown): Promise<unknown[]>;
+        push<T = unknown>(id: string, ...values: T[]): Promise<T[]>;
+        unshift<T = unknown>(id: string, ...values: T[]): Promise<T[]>;
+        pull<T = unknown>(id: string, value: T): Promise<T[]>;
         keys(id?: string): Promise<string[]>;
-        values(id?: string): Promise<unknown[]>;
+        values<T = unknown>(id?: string): Promise<T[]>;
+        entries<T = unknown>(id?: string): Promise<Array<[string, T]>>;
+        count(id?: string): Promise<number>;
         randomKey(id?: string): Promise<string | null>;
         delete(id: string): Promise<boolean>;
         all(): Promise<Record<string, unknown>>;
@@ -42,9 +50,14 @@ const __dirname: string = path.dirname(__filename);
 
 const TEST_DB_PATH: string = path.join(__dirname, 'test-db.json');
 const BACKUP_PATH: string = path.join(__dirname, 'test-db-backup.json');
+const NESTED_DIR: string = path.join(__dirname, '.nested-test-dir');
 
 async function cleanup(): Promise<void> {
-    await Promise.all([fs.rm(TEST_DB_PATH, { force: true }), fs.rm(BACKUP_PATH, { force: true })]);
+    await Promise.all([
+        fs.rm(TEST_DB_PATH, { force: true }),
+        fs.rm(BACKUP_PATH, { force: true }),
+        fs.rm(NESTED_DIR, { recursive: true, force: true }),
+    ]);
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -323,6 +336,107 @@ for (const build of builds) {
             await assert.rejects(async () => corruptDb.get('any'), {
                 message: 'Failed to parse database file. Check for corrupt JSON.',
             });
+        });
+
+        await t.test('ensure() sets default only when key is missing (including stored null)', async () => {
+            const first = await db.ensure('config_theme', 'dark');
+            assert.equal(first, 'dark');
+
+            const second = await db.ensure('config_theme', 'light');
+            assert.equal(second, 'dark');
+
+            await db.set('explicit_null', null);
+            const preserved = await db.ensure('explicit_null', 'fallback');
+            assert.equal(preserved, null);
+        });
+
+        await t.test('update() performs atomic read-modify-write inside the queue', async () => {
+            await Promise.all(
+                Array.from({ length: 20 }, () =>
+                    db.update<number>('atomic_hits', (current, exists) =>
+                        exists && current !== null ? current + 1 : 1,
+                    ),
+                ),
+            );
+            assert.equal(await db.get<number>('atomic_hits'), 20);
+
+            await assert.rejects(async () => db.update('atomic_hits', (() => undefined) as any), {
+                name: 'DatabaseError',
+            });
+            await assert.rejects(async () => db.update('atomic_hits', 'not-a-fn' as any), {
+                name: 'DatabaseError',
+            });
+        });
+
+        await t.test('entries() & count()', async () => {
+            await db.set('user_1', { name: 'nopeion', role: 'admin' });
+            await db.set('items', ['a', 'b', 'c']);
+
+            const entries = await db.entries('user_1');
+            assert.deepEqual(
+                entries.sort(([a], [b]) => a.localeCompare(b)),
+                [
+                    ['name', 'nopeion'],
+                    ['role', 'admin'],
+                ],
+            );
+            assert.equal(await db.count('user_1'), 2);
+            assert.equal(await db.count('items'), 3);
+            assert.equal(await db.count(), 2);
+            assert.equal(await db.count('missing_key'), 0);
+            assert.deepEqual(await db.entries('missing_key'), []);
+        });
+
+        await t.test('auto-creates missing parent directories for DB path and backup()', async () => {
+            const nestedDbPath = path.join(NESTED_DIR, 'sub', 'data.json');
+            const nestedBackupPath = path.join(NESTED_DIR, 'backups', 'snap.json');
+            const nestedDb = new NopeDB({ path: nestedDbPath });
+
+            await nestedDb.set('ok', true);
+            assert.equal(await fileExists(nestedDbPath), true);
+
+            await nestedDb.backup(nestedBackupPath);
+            assert.equal(await fileExists(nestedBackupPath), true);
+        });
+
+        await t.test(
+            'nested set() replaces non-object/array intermediate parent instead of dropping data',
+            async () => {
+                await db.set('box', [1, 2, 3]);
+                await db.set('box_title', 'fixed');
+                assert.deepEqual(await db.get('box'), { title: 'fixed' });
+            },
+        );
+
+        await t.test('subtract() rejects asynchronously for invalid values', async () => {
+            const promise = db.subtract('counter', 'bad' as unknown as number);
+            assert.ok(promise instanceof Promise);
+            await assert.rejects(promise, { name: 'DatabaseError' });
+            await assert.rejects(db.subtract('counter', Number.POSITIVE_INFINITY), { name: 'DatabaseError' });
+        });
+
+        await t.test('keys/values/entries/count/randomKey reject empty string IDs', async () => {
+            await assert.rejects(async () => db.keys(''), { name: 'DatabaseError' });
+            await assert.rejects(async () => db.values(''), { name: 'DatabaseError' });
+            await assert.rejects(async () => db.entries(''), { name: 'DatabaseError' });
+            await assert.rejects(async () => db.count(''), { name: 'DatabaseError' });
+            await assert.rejects(async () => db.randomKey(''), { name: 'DatabaseError' });
+        });
+
+        await t.test('loadBackup() rejects non-object roots and strips prototype pollution keys', async () => {
+            await fs.writeFile(BACKUP_PATH, '["not","an","object"]');
+            await assert.rejects(async () => db.loadBackup(BACKUP_PATH), { name: 'DatabaseError' });
+
+            await fs.writeFile(BACKUP_PATH, '{"safe":1,"__proto__":{"polluted":true}}');
+            await db.loadBackup(BACKUP_PATH);
+            assert.equal(await db.get('safe'), 1);
+            assert.equal(({} as Record<string, unknown>).polluted, undefined);
+        });
+
+        await t.test('constructor validates spaces is a non-negative integer', () => {
+            assert.throws(() => new NopeDB({ path: TEST_DB_PATH, spaces: Number.NaN }), { name: 'DatabaseError' });
+            assert.throws(() => new NopeDB({ path: TEST_DB_PATH, spaces: 1.5 }), { name: 'DatabaseError' });
+            assert.throws(() => new NopeDB({ path: TEST_DB_PATH, spaces: -1 }), { name: 'DatabaseError' });
         });
     });
 }
