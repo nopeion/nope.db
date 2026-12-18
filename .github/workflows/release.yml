@@ -1,0 +1,69 @@
+name: release
+
+# Push a tag such as v1.2.1 (matching package.json) to stage that version on
+# npm with provenance and create the GitHub release from its CHANGELOG.md entry.
+#
+# The workflow stages the package with npm trusted publishing (no npm token
+# is stored here; npm adds a provenance statement). A staged version becomes
+# installable only after a maintainer approves it with two-factor
+# authentication: `npm stage list nope.db`, then `npm stage approve <id>`,
+# or the Staged Packages tab on npmjs.com. Unapproved stages expire, and npm
+# never accepts their version number again.
+#
+# One-time setup:
+#   npm trust github nope.db --file release.yml --repo nopeion/nope.db --allow-publish
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  publish:
+    name: Publish ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # npm trusted publishing
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: The tag matches package.json
+        run: test "v$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - name: The changelog has an entry for it
+        run: grep -q "^## \[${GITHUB_REF_NAME#v}\]" CHANGELOG.md
+      - run: npm install --no-audit --no-fund
+      - run: npm run lint
+      - run: npm test
+      - name: An npm recent enough for trusted publishing
+        run: npm install -g npm@latest
+      - name: Stage the package on npm
+        run: |
+          npm stage publish . 2>&1 | tee "$RUNNER_TEMP/stage.log"
+          {
+            echo "### nope.db ${GITHUB_REF_NAME#v} is staged on npm"
+            echo
+            echo 'It is not installable until a maintainer approves it with 2FA:'
+            echo
+            echo '    npm stage list nope.db'
+            echo '    npm stage approve <stage-id>'
+            echo
+            echo 'or on npmjs.com, in the package'"'"'s Staged Packages tab.'
+          } >>"$GITHUB_STEP_SUMMARY"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          tr -d '\r' < CHANGELOG.md | awk -v v="$version" '$0 ~ "^## \\[" v "\\]" { found = 1; next } /^## \[/ { if (found) exit } found' >"$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "v$version" --notes-file "$RUNNER_TEMP/notes.md"

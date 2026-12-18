@@ -163,9 +163,11 @@ try {
 }
 ```
 
-## Author
+## Contributing and Security
 
-**nopeion**
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+Report security problems privately as described in [SECURITY.md](SECURITY.md).
 
-- GitHub: [@nopeion](https://github.com/nopeion)
-- Email: [nopeiondev@gmail.com](mailto:nopeiondev@gmail.com)
+## License
+
+[MIT](LICENSE)
